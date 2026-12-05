@@ -42,13 +42,15 @@ cd bettercap-mac
 open build/Bettercap.app
 ```
 
-In alternativa apri `Package.swift` in Xcode ed esegui lo schema **BettercapMac**. Nessuna dipendenza esterna.
+In alternativa apri `Package.swift` in Xcode ed esegui lo schema **BettercapMac**. L'unica dipendenza è [Sparkle](https://sparkle-project.org) per gli aggiornamenti automatici, scaricata da Swift Package Manager.
 
 ## Due modalità
 
 **Avvia bettercap**: l'app lancia il binario come root tramite la richiesta standard della password amministratore di macOS. L'app cerca bettercap in `../bettercap`, `/opt/homebrew/bin` e `/usr/local/bin`; puoi anche sceglierlo a mano.
 L'API REST ascolta solo su `127.0.0.1` con utente e password casuali generati a ogni avvio, scritti in un caplet con permessi 600 in `~/Library/Application Support/BettercapMac/`. L'output del processo è visibile nella Dashboard.
 "Ferma bettercap" invia `exit` tramite API; se il processo non termina, l'app chiede di nuovo la password per chiuderlo. Chiudendo l'app, bettercap viene fermato.
+
+**Helper privilegiato (consigliato)**: da Impostazioni › Helper puoi installare un piccolo servizio di sistema che avvia e ferma bettercap al posto tuo. La password amministratore viene chiesta una sola volta, all'installazione. L'helper risponde solo al tuo utente (socket Unix con permessi 600 e controllo dell'uid), usa una copia protetta di bettercap in `/Library/Application Support/BettercapMac` e può solo avviare, fermare e riportare lo stato. Puoi rimuoverlo dalla stessa schermata.
 
 **Collegati a un'istanza**: per un bettercap già avviato, ad esempio:
 
@@ -73,7 +75,21 @@ build/Bettercap.app/Contents/MacOS/BettercapMac --connect http://user:pass@127.0
 | Moduli | Avvio e arresto, modifica dei parametri (applica e riavvia), comandi, stato |
 | Eventi | Flusso live (websocket o polling), filtri per categoria e testo, JSON completo |
 | Sniffer | Pacchetti di `net.sniff` per protocollo, impostazioni (traffico locale, verboso, filtro BPF, salvataggio pcap) |
+| Caplet | Caplet installati con il loro codice, esecuzione con un clic, aggiornamento dei caplet ufficiali |
 | Console | Comandi bettercap con cronologia (frecce su e giù) |
+
+Host, reti WiFi, dispositivi BLE, eventi e pacchetti si esportano in CSV o JSON; net.sniff può salvare un file pcap.
+
+## Altre funzioni
+
+- **Barra dei menu**: stato, avvio e arresto rapido. Chiudendo la finestra l'app resta nella barra dei menu.
+- **Notifiche** per nuovi host e nuove reti WiFi (attivabili nelle Impostazioni).
+- **Profili per rete**: interfaccia, porta e comandi di avvio da applicare automaticamente quando ti colleghi a una certa rete (riconosciuta dal MAC del gateway).
+- **Aggiornamenti**: l'app si aggiorna da sola con Sparkle; da Impostazioni › Aggiornamenti puoi anche aggiornare bettercap (Homebrew) e i caplet.
+
+## Problema noto di bettercap 2.42.0 su macOS
+
+In bettercap 2.42.0 il modulo mDNS può sovrascrivere il nome dell'interfaccia di rete con il nome host del Mac. Da quel momento `net.sniff`, `syn.scan`, `arp.spoof`, `dns.spoof` e altri moduli falliscono con "No Such Device". L'app imposta `net.sniff.interface` all'avvio, così lo sniffer funziona comunque; per gli altri moduli serve la correzione in bettercap, proposta al progetto ufficiale.
 
 ## Icona
 
