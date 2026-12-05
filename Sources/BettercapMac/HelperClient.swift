@@ -73,14 +73,31 @@ enum HelperClient {
         let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try data.write(to: tmpPlist)
 
+        // Root processes started through osascript can't read ~/Downloads, ~/Desktop or
+        // ~/Documents (macOS privacy protection, "Operation not permitted"), so the app
+        // copies both binaries to its own folder first, as the user.
+        let staging = Launcher.supportDir.appendingPathComponent("staging", isDirectory: true)
+        let fm = FileManager.default
+        try? fm.removeItem(at: staging)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        let stagedHelper = staging.appendingPathComponent("BettercapHelper")
+        let stagedBettercap = staging.appendingPathComponent("bettercap")
+        do {
+            try fm.copyItem(atPath: helper.path, toPath: stagedHelper.path)
+            try fm.copyItem(atPath: realBettercap, toPath: stagedBettercap.path)
+        } catch {
+            throw HelperError.failed("Impossibile copiare i file da installare: \(error.localizedDescription)\nSe macOS ha chiesto l'accesso alla cartella, consentilo e riprova.")
+        }
+        defer { try? fm.removeItem(at: staging) }
+
         let q = Launcher.shellQuote
         let support = HelperConstants.supportDir
         let script = [
             "set -e",
             "/bin/launchctl bootout system/\(HelperConstants.label) 2>/dev/null || true",
             "/bin/mkdir -p /Library/PrivilegedHelperTools \(q(support))",
-            "/usr/bin/install -o root -g wheel -m 755 \(q(helper.path)) \(q(HelperConstants.helperPath))",
-            "/usr/bin/install -o root -g wheel -m 755 \(q(realBettercap)) \(q(HelperConstants.bettercapPath))",
+            "/usr/bin/install -o root -g wheel -m 755 \(q(stagedHelper.path)) \(q(HelperConstants.helperPath))",
+            "/usr/bin/install -o root -g wheel -m 755 \(q(stagedBettercap.path)) \(q(HelperConstants.bettercapPath))",
             "/usr/sbin/chown root:wheel \(q(support)); /bin/chmod 755 \(q(support))",
             "/usr/bin/install -o root -g wheel -m 644 \(q(tmpPlist.path)) \(q(HelperConstants.plistPath))",
             "/bin/launchctl bootstrap system \(q(HelperConstants.plistPath))",
