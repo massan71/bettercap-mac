@@ -4,7 +4,7 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>it</string>
     <key>CFBundleExecutable</key><string>BettercapMac</string>
-    <key>CFBundleIdentifier</key><string>local.bettercap.mac</string>
+    <key>CFBundleIdentifier</key><string>net.sangalli.BettercapMac</string>
     <key>CFBundleName</key><string>Bettercap</string>
     <key>CFBundleDisplayName</key><string>Bettercap</string>
     <key>CFBundlePackageType</key><string>APPL</string>

@@ -155,7 +155,7 @@ enum Launcher {
 
 /// Minimal Keychain storage for the "connect" password.
 enum Keychain {
-    private static let service = "local.bettercap.mac"
+    private static let service = "net.sangalli.BettercapMac"
 
     static func save(_ password: String, account: String) {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
