@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Bettercap per macOS</title>
+    <link>https://github.com/massan71/bettercap-mac</link>
+    <item>
+      <title>1.1.0</title>
+      <pubDate>Sat, 05 Dec 2026 23:55:15 +0000</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/massan71/bettercap-mac/releases/tag/v1.1.0</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/massan71/bettercap-mac/releases/download/v1.1.0/Bettercap-1.1.0.zip" sparkle:edSignature="DqCI/IG+RTKCLiI0+j6XyWPl6Ac72637tnPHAykMYE3SpDmw5m3XLeYiehQ+5Uf+ZCUo/UfXV2TLY9icnu/kBQ==" length="3994133" type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
