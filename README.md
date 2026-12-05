@@ -24,12 +24,21 @@ Non è un progetto ufficiale di bettercap.
 - Xcode o Swift 5.10+ per compilare
 - un binario di bettercap ([istruzioni](https://www.bettercap.org/project/installation/))
 
+## Installare con Homebrew
+
+```bash
+brew install --cask massan71/tap/bettercap-mac
+```
+
+Il cask installa anche la formula `bettercap` di Homebrew, che l'app trova da sola in `/opt/homebrew/bin/bettercap`.
+L'app non è firmata con un certificato Apple Developer: il cask rimuove l'attributo di quarantena, così si apre senza l'avviso di Gatekeeper.
+
 ## Compilare
 
 ```bash
 git clone https://github.com/massan71/bettercap-mac.git
 cd bettercap-mac
-./build-app.sh
+./build-app.sh          # aggiungi --zip per creare anche lo zip della release
 open build/Bettercap.app
 ```
 
