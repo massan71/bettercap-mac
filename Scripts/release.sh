@@ -25,9 +25,9 @@ if [ -z "$TAP" ]; then
   echo "Tap non trovato: aggiorna a mano version \"$VERSION\" e sha256 \"$SHA\" in Casks/bettercap-mac.rb"
   exit 0
 fi
+git -C "$TAP" pull --rebase -q
 CASK="$TAP/Casks/bettercap-mac.rb"
 sed -i '' -e "s/^  version \".*\"/  version \"$VERSION\"/" -e "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
-git -C "$TAP" pull --rebase -q
 git -C "$TAP" add Casks/bettercap-mac.rb
 git -C "$TAP" commit -m "bettercap-mac $VERSION"
 git -C "$TAP" push
