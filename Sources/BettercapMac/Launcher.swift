@@ -112,6 +112,13 @@ enum Launcher {
         return pid
     }
 
+    /// Runs a shell command as root through the macOS administrator prompt.
+    @discardableResult
+    static func runAsAdmin(_ cmd: String, prompt: String) async throws -> String {
+        let script = "do shell script \(appleScriptString(cmd)) with prompt \(appleScriptString(prompt)) with administrator privileges"
+        return try await osascript(script)
+    }
+
     /// Kills a root process (asks for the admin password again).
     static func forceKill(pid: Int32) async throws {
         let script = "do shell script \(appleScriptString("kill \(pid) 2>/dev/null; sleep 1; kill -9 \(pid) 2>/dev/null; true")) with administrator privileges"

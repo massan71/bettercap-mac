@@ -8,6 +8,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case modules = "Moduli"
     case events = "Eventi"
     case sniffer = "Sniffer"
+    case caplets = "Caplet"
     case console = "Console"
 
     var id: String { rawValue }
@@ -21,6 +22,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .modules: return "puzzlepiece.extension"
         case .events: return "list.bullet.rectangle"
         case .sniffer: return "eye"
+        case .caplets: return "doc.text.magnifyingglass"
         case .console: return "terminal"
         }
     }
@@ -73,6 +75,7 @@ struct MainView: View {
             case .modules: ModulesView()
             case .events: EventsView()
             case .sniffer: SnifferView()
+            case .caplets: CapletsView()
             case .console: ConsoleView()
             }
         }

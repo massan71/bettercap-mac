@@ -70,6 +70,7 @@ struct ConnectView: View {
     @ViewBuilder
     private var launchForm: some View {
         @Bindable var state = state
+        ProfileSection()
         Section {
             LabeledContent("Binario") {
                 HStack {
@@ -92,8 +93,17 @@ struct ConnectView: View {
                 Text("Uno per riga, eseguiti dopo l'avvio dell'API.").font(.caption).foregroundStyle(.secondary)
             }
         } footer: {
-            Text("bettercap verrà avviato come root: macOS chiederà la password di amministratore. L'API REST ascolta solo su 127.0.0.1 con credenziali casuali generate a ogni avvio.")
-                .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                if state.helperInstalled {
+                    Label("bettercap verrà avviato come root dall'helper privilegiato, senza chiedere la password.", systemImage: "checkmark.shield")
+                        .font(.caption).foregroundStyle(.green)
+                } else {
+                    Text("bettercap verrà avviato come root: macOS chiederà la password di amministratore. Per non doverla inserire ogni volta, installa l'helper dalle Impostazioni (⌘,).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text("L'API REST ascolta solo su 127.0.0.1 con credenziali casuali generate a ogni avvio.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         Section {
             HStack {
@@ -134,6 +144,69 @@ struct ConnectView: View {
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
             }
+        }
+    }
+}
+
+struct ProfileSection: View {
+    @Environment(AppState.self) private var state
+    @State private var store = ProfileStore.shared
+    @State private var naming = false
+    @State private var newName = ""
+
+    var body: some View {
+        Section {
+            HStack {
+                Image(systemName: "network").foregroundStyle(.secondary)
+                if let c = store.current {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(c.label)
+                        Text("gateway \(c.gatewayIP)  \(c.gatewayMAC)  ·  \(c.interface)")
+                            .font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Rete attuale non rilevata").foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let p = store.matching {
+                    Label(p.name, systemImage: "bookmark.fill").font(.callout).foregroundStyle(.tint)
+                }
+            }
+            if !store.profiles.isEmpty {
+                Menu("Carica un profilo") {
+                    ForEach(store.profiles) { p in
+                        Button(p.name) { state.launchOptions.apply(p) }
+                    }
+                }
+            }
+            HStack {
+                @Bindable var store = store
+                Toggle("Applica il profilo della rete all'avvio", isOn: $store.autoApply)
+                    .toggleStyle(.checkbox).font(.callout)
+                Spacer()
+                Button(store.matching == nil ? "Salva profilo per questa rete…" : "Aggiorna profilo") {
+                    if let m = store.matching {
+                        store.saveCurrent(name: m.name, options: state.launchOptions)
+                    } else {
+                        newName = store.current?.label ?? "Casa"
+                        naming = true
+                    }
+                }
+                .disabled(store.current == nil)
+            }
+        } header: {
+            Text("Rete")
+        }
+        .task { await store.refresh() }
+        .onChange(of: store.current) {
+            if store.autoApply, let p = store.matching { state.launchOptions.apply(p) }
+        }
+        .alert("Nome del profilo", isPresented: $naming) {
+            TextField("Nome", text: $newName)
+            Button("Salva") { store.saveCurrent(name: newName.isEmpty ? "Profilo" : newName, options: state.launchOptions) }
+            Button("Annulla", role: .cancel) {}
+        } message: {
+            Text("Interfaccia, porta e comandi all'avvio verranno usati ogni volta che avvii bettercap su questa rete.")
         }
     }
 }

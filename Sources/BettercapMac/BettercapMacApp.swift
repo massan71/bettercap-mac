@@ -5,9 +5,10 @@ import AppKit
 struct BettercapMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var state = AppState.shared
+    @State private var updater = AppUpdater.shared
 
     var body: some Scene {
-        WindowGroup("Bettercap") {
+        Window("Bettercap", id: "main") {
             ContentView()
                 .environment(state)
                 .frame(minWidth: 1050, minHeight: 680)
@@ -15,6 +16,10 @@ struct BettercapMacApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Controlla aggiornamenti…") { updater.checkForUpdates() }
+                    .disabled(!updater.available)
+            }
             CommandMenu("Sessione") {
                 Button("Aggiorna") { Task { await state.refresh() } }
                     .keyboardShortcut("r")
@@ -26,6 +31,19 @@ struct BettercapMacApp: App {
                     .disabled(state.phase != .connected)
             }
         }
+
+        MenuBarExtra {
+            MenuBarView().environment(state)
+        } label: {
+            Image(systemName: state.phase == .connected
+                  ? "antenna.radiowaves.left.and.right"
+                  : "antenna.radiowaves.left.and.right.slash")
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView().environment(state)
+        }
     }
 }
 
@@ -35,20 +53,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        // Optional: --connect http://user:pass@host:port to attach immediately.
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--connect"), i + 1 < args.count,
-           let url = URL(string: args[i + 1]), let host = url.host {
-            MainActor.assumeIsolated {
-                let state = AppState.shared
+        MainActor.assumeIsolated {
+            let state = AppState.shared
+            if Notifier.shared.newHosts || Notifier.shared.newNetworks { Notifier.shared.requestAuthorization() }
+
+            // Optional: --connect http://user:pass@host:port to attach immediately.
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "--connect"), i + 1 < args.count,
+               let url = URL(string: args[i + 1]), let host = url.host {
                 state.connectConfig = ConnectionConfig(host: host, port: url.port ?? 8081,
                                                        username: url.user ?? "user", password: url.password ?? "")
                 Task { await state.connect() }
+            } else {
+                // Reattach to a bettercap the helper kept running.
+                Task { await state.restoreHelperSession() }
             }
         }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Closing the window keeps the app in the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {

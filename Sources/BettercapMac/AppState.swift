@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import AppKit
+import HelperShared
 
 enum ConnectionPhase: Equatable {
     case disconnected
@@ -22,6 +23,14 @@ final class AppState {
     private(set) var client: APIClient?
     /// pid of the bettercap process started by this app (nil in "connect" mode).
     var launchedPID: Int32?
+    /// True when bettercap was started through the privileged helper.
+    var usingHelper = false
+    var helperInstalled = HelperClient.isInstalled
+    var helperInfo: HelperResponse?
+    var helperBusy = false
+    var attachedAt = Date.distantPast
+    /// Profile applied at the last launch, if any.
+    var activeProfileName: String?
 
     // Data
     var session: BCSession?
@@ -36,6 +45,9 @@ final class AppState {
     // Persisted settings
     var launchOptions: LaunchOptions {
         didSet { save(launchOptions, key: "launchOptions") }
+    }
+    var stopOnQuit: Bool = UserDefaults.standard.object(forKey: "stopOnQuit") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(stopOnQuit, forKey: "stopOnQuit") }
     }
     var connectConfig: ConnectionConfig {
         didSet {
@@ -68,12 +80,26 @@ final class AppState {
     func launch() async {
         lastError = nil
         phase = .launching
+        let profiles = ProfileStore.shared
+        await profiles.refresh()
+        if profiles.autoApply, let p = profiles.matching {
+            launchOptions.apply(p)
+            activeProfileName = p.name
+        } else {
+            activeProfileName = nil
+        }
+        let opts = effectiveLaunchOptions(network: profiles.current)
+        if helperInstalled {
+            await launchViaHelper(opts)
+            return
+        }
         statusMessage = "In attesa dell'autorizzazione amministratore…"
         let creds = ConnectionConfig(host: "127.0.0.1", port: launchOptions.port,
                                      username: "bcmac", password: Launcher.randomSecret())
         do {
-            let pid = try await Launcher.launch(launchOptions, credentials: creds)
+            let pid = try await Launcher.launch(opts, credentials: creds)
             launchedPID = pid
+            usingHelper = false
             statusMessage = "bettercap avviato (pid \(pid)), attendo l'API…"
             let c = APIClient(config: creds)
             var ok = false
@@ -84,8 +110,7 @@ final class AppState {
             }
             guard ok else {
                 let tail = Launcher.logTail(maxBytes: 4000)
-                launchedPID = Launcher.isAlive(pid) ? pid : nil
-                if launchedPID != nil { _ = try? await c.run("exit", timeout: 3) }
+                if Launcher.isAlive(pid) { _ = try? await c.run("exit", timeout: 3) }
                 launchedPID = nil
                 fail("bettercap non risponde sull'API REST.\n\n\(tail)")
                 return
@@ -97,6 +122,101 @@ final class AppState {
         } catch {
             fail(error.localizedDescription)
         }
+    }
+
+    /// bettercap's mDNS discovery can overwrite the name of its own network interface with
+    /// the Mac's host name ("MacBook-Air.local."), after which net.sniff fails with
+    /// "No Such Device". Pinning net.sniff.interface to the real interface avoids it.
+    private func effectiveLaunchOptions(network: CurrentNetwork?) -> LaunchOptions {
+        var opts = launchOptions
+        let iface = opts.interface.trimmingCharacters(in: .whitespaces).isEmpty
+            ? (network?.interface ?? "") : opts.interface.trimmingCharacters(in: .whitespaces)
+        if !iface.isEmpty, !opts.startupCommands.contains("net.sniff.interface") {
+            opts.startupCommands = "set net.sniff.interface \(iface)\n" + opts.startupCommands
+        }
+        return opts
+    }
+
+    private func launchViaHelper(_ opts: LaunchOptions) async {
+        statusMessage = "Avvio di bettercap tramite l'helper…"
+        let cmds = opts.startupCommands
+            .split(whereSeparator: { $0 == "\n" || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !Self.isUnsupportedBLE($0) }
+        do {
+            let r = try await HelperClient.send(HelperRequest(
+                op: .start, interface: opts.interface, port: opts.port, commands: cmds))
+            helperInfo = r
+            guard await attachToHelper(r, waitSeconds: 20) else {
+                _ = try? await HelperClient.send(HelperRequest(op: .stop))
+                fail("bettercap non risponde sull'API REST.\n\n\(String(HelperClient.bettercapLogTail.suffix(4000)))")
+                return
+            }
+        } catch HelperError.unreachable {
+            fail("L'helper privilegiato è installato ma non risponde. Reinstallalo dalle Impostazioni (⌘,), oppure rimuovilo per tornare alla richiesta della password.")
+        } catch {
+            fail(error.localizedDescription)
+        }
+    }
+
+    /// Attaches to a bettercap the helper is running. Returns false if its API never answers.
+    @discardableResult
+    func attachToHelper(_ r: HelperResponse, waitSeconds: Int) async -> Bool {
+        guard r.running, let port = r.port, let user = r.username, let pass = r.password else { return false }
+        let c = APIClient(config: ConnectionConfig(host: "127.0.0.1", port: port, username: user, password: pass))
+        for _ in 0..<(waitSeconds * 2) {
+            if (try? await c.fetchSession()) != nil {
+                launchedPID = r.pid
+                usingHelper = true
+                await attach(c)
+                return true
+            }
+            if let st = await HelperClient.status(), !st.running { return false }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
+
+    /// On app start: reattach to a bettercap left running by the helper.
+    func restoreHelperSession() async {
+        refreshHelperState()
+        guard helperInstalled, phase == .disconnected, let st = await HelperClient.status() else { return }
+        helperInfo = st
+        if st.running {
+            phase = .connecting
+            statusMessage = "Mi ricollego a bettercap…"
+            if !(await attachToHelper(st, waitSeconds: 5)) { phase = .disconnected; statusMessage = "" }
+        }
+    }
+
+    func refreshHelperState() {
+        helperInstalled = HelperClient.isInstalled
+        Task {
+            helperInfo = helperInstalled ? await HelperClient.status() : nil
+        }
+    }
+
+    func installHelper() async {
+        helperBusy = true
+        defer { helperBusy = false }
+        do {
+            try await HelperClient.install(bettercapPath: launchOptions.binaryPath)
+            lastError = nil
+        } catch LaunchError.cancelled {
+        } catch {
+            lastError = error.localizedDescription
+        }
+        refreshHelperState()
+    }
+
+    func uninstallHelper() async {
+        helperBusy = true
+        defer { helperBusy = false }
+        if usingHelper, phase == .connected { await stopBettercap() }
+        do { try await HelperClient.uninstall() } catch LaunchError.cancelled {} catch {
+            lastError = error.localizedDescription
+        }
+        refreshHelperState()
     }
 
     func connect() async {
@@ -114,6 +234,7 @@ final class AppState {
 
     private func attach(_ c: APIClient) async {
         client = c
+        attachedAt = Date()
         events = []
         sniffs = []
         await refresh()
@@ -143,6 +264,13 @@ final class AppState {
     /// Stops bettercap (only meaningful when this app launched it, but works on any instance).
     func stopBettercap() async {
         guard let c = client else { return }
+        if usingHelper {
+            disconnect()
+            _ = try? await HelperClient.send(HelperRequest(op: .stop))
+            launchedPID = nil
+            usingHelper = false
+            return
+        }
         let pid = launchedPID
         _ = try? await c.run("exit", timeout: 4)
         disconnect()
@@ -161,7 +289,7 @@ final class AppState {
 
     /// Called on app termination.
     func shutdownSync() {
-        if launchedPID != nil, let c = client {
+        if launchedPID != nil, stopOnQuit || !usingHelper, let c = client {
             c.runSync("exit")
         }
     }
@@ -179,7 +307,11 @@ final class AppState {
                 if failures >= 5 {
                     let pid = self.launchedPID
                     self.disconnect()
-                    if let pid, !Launcher.isAlive(pid) {
+                    if self.usingHelper {
+                        self.launchedPID = nil
+                        self.usingHelper = false
+                        self.lastError = "bettercap è terminato.\n\n\(String(HelperClient.bettercapLogTail.suffix(3000)))"
+                    } else if let pid, !Launcher.isAlive(pid) {
                         self.launchedPID = nil
                         self.lastError = "bettercap è terminato.\n\n\(Launcher.logTail(maxBytes: 3000))"
                     } else {
@@ -197,7 +329,7 @@ final class AppState {
         do {
             session = try await c.fetchSession()
             lastPoll = Date()
-            if launchedPID != nil { processLog = Launcher.logTail() }
+            if launchedPID != nil { processLog = usingHelper ? HelperClient.bettercapLogTail : Launcher.logTail() }
             return true
         } catch {
             if error is DecodingError { lastError = "Errore di decodifica: \(error)" }
@@ -210,6 +342,7 @@ final class AppState {
     private func ingest(_ evs: [BCEvent]) {
         guard !eventsPaused else { return }
         for e in evs where e.isSniff { sniffs.append(SniffRecord(e)) }
+        Notifier.shared.handle(evs, since: attachedAt)
         events.append(contentsOf: evs)
         if events.count > maxEvents { events.removeFirst(events.count - maxEvents) }
         if sniffs.count > maxEvents { sniffs.removeFirst(sniffs.count - maxEvents) }

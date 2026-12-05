@@ -69,6 +69,8 @@ struct SnifferView: View {
                 Button { showSettings.toggle() } label: { Label("Impostazioni", systemImage: "slider.horizontal.3") }
                     .popover(isPresented: $showSettings, arrowEdge: .bottom) { SnifferSettings() }
                 Toggle(isOn: $follow) { Label("Segui", systemImage: "arrow.down.to.line") }
+                Button { Exporter.sniffs(rows) } label: { Label("Esporta CSV", systemImage: "square.and.arrow.up") }
+                    .disabled(rows.isEmpty)
                 Button { state.clearSniffs(); selection = nil } label: { Label("Svuota", systemImage: "trash") }
             }
         }
@@ -133,7 +135,12 @@ struct SnifferSettings: View {
             Toggle("Verboso (net.sniff.verbose)", isOn: $verbose)
             TextField("Filtro BPF", text: $filter, prompt: Text("es. not arp and port 80"))
             TextField("Regexp contenuto", text: $regexp, prompt: Text("opzionale"))
-            TextField("Salva su pcap", text: $output, prompt: Text("percorso file .pcap, opzionale"))
+            HStack {
+                TextField("Salva su pcap", text: $output, prompt: Text("percorso file .pcap, opzionale"))
+                Button("Scegli…") { if let p = Exporter.choosePcapPath() { output = p } }
+            }
+            Text("Con un file pcap impostato, net.sniff registra tutti i pacchetti catturati (apribile con Wireshark).")
+                .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }

@@ -61,6 +61,8 @@ struct EventsView: View {
                 Toggle(isOn: $follow) { Label("Segui", systemImage: "arrow.down.to.line") }
                     .help("Scorri automaticamente agli ultimi eventi")
                 Toggle(isOn: $state.eventsPaused) { Label("Pausa", systemImage: "pause.fill") }
+                Button { Exporter.events(rows) } label: { Label("Esporta JSON", systemImage: "square.and.arrow.up") }
+                    .disabled(rows.isEmpty)
                 Button { state.clearEvents(); selection = nil } label: { Label("Svuota", systemImage: "trash") }
             }
         }

@@ -164,15 +164,26 @@ struct BCSession: Decodable {
     var startedAt: String?
     var active: Bool?
     var modules: [Module]?
+    var caplets: [Caplet]?
 
     enum CodingKeys: String, CodingKey {
-        case version, os, arch, goversion, resources, interfaces, interface, gateway, env, lan, wifi, ble, packets, active, modules
+        case version, os, arch, goversion, resources, interfaces, interface, gateway, env, lan, wifi, ble, packets, active, modules, caplets
         case startedAt = "started_at"
     }
 
     func module(_ name: String) -> Module? { modules?.first { $0.name == name } }
     func isRunning(_ name: String) -> Bool { module(name)?.running ?? false }
     func envValue(_ key: String) -> String? { env?.data?[key] }
+}
+
+struct Caplet: Decodable, Identifiable, Hashable {
+    var name: String
+    var path: String?
+    var size: Int?
+    var code: [String]?
+    var id: String { path ?? name }
+    var sizeValue: Int { size ?? 0 }
+    var folder: String { name.contains("/") ? String(name.split(separator: "/").first!) : "" }
 }
 
 struct Resources: Decodable {

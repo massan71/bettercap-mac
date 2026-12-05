@@ -28,5 +28,11 @@
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/massan71/bettercap-mac/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>9vwXqKNWy6IcHgGR7UJ6xCUxVP1e6tjoX7yU8bY/k2Y=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 </dict>
 </plist>

@@ -68,6 +68,11 @@ struct HostsView: View {
             ToolbarItemGroup {
                 ModuleToggle(module: "net.recon")
                 ModuleToggle(module: "net.probe")
+                Menu {
+                    Button("CSV…") { Exporter.hosts(hosts, traffic: traffic, asJSON: false) }
+                    Button("JSON…") { Exporter.hosts(hosts, traffic: traffic, asJSON: true) }
+                } label: { Label("Esporta", systemImage: "square.and.arrow.up") }
+                .disabled(hosts.isEmpty)
             }
         }
         .navigationTitle("Host LAN")

@@ -30,6 +30,8 @@ struct WiFiView: View {
         .toolbar {
             ToolbarItemGroup {
                 ModuleToggle(module: "wifi.recon")
+                Button { Exporter.wifi(aps) } label: { Label("Esporta CSV", systemImage: "square.and.arrow.up") }
+                    .disabled(aps.isEmpty)
             }
         }
         .navigationTitle("WiFi")
@@ -266,6 +268,8 @@ struct BLEView: View {
                     Text("Scansione").font(.callout)
                 }
                 .toggleStyle(.switch).controlSize(.small)
+                Button { Exporter.ble(devices) } label: { Label("Esporta CSV", systemImage: "square.and.arrow.up") }
+                    .disabled(devices.isEmpty)
                 Button { scanner.clear(); selection = nil } label: { Label("Svuota", systemImage: "trash") }
             }
         }
