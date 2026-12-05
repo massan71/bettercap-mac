@@ -94,9 +94,10 @@ enum Launcher {
         }
 
         let binDir = URL(fileURLWithPath: opts.binaryPath).deletingLastPathComponent().path
-        // Stop instances left over by a previous run of the app (the [.] keeps
-        // pkill from matching this very shell, whose arguments contain the pattern).
-        var cmd = "/usr/bin/pkill -f 'bettercapmac-session[.]cap' && sleep 1; "
+        // Stop instances left over by a previous run of the app. The pattern is
+        // anchored to the start of the command line, so it matches bettercap itself
+        // but not this shell or osascript, whose arguments contain the same text.
+        var cmd = "/usr/bin/pkill -f '^[^ ]*/bettercap -no-colors -no-history -caplet' && sleep 1; "
         cmd += "cd \(shellQuote(binDir)); /bin/rm -f \(shellQuote(logURL.path)); "
         cmd += "trap '' HUP; \(shellQuote(opts.binaryPath)) -no-colors -no-history -caplet \(shellQuote(capletURL.path))"
         let iface = opts.interface.trimmingCharacters(in: .whitespaces)
@@ -148,7 +149,9 @@ enum Launcher {
                 } else if e.contains("-128") {
                     cont.resume(throwing: LaunchError.cancelled)
                 } else {
-                    cont.resume(throwing: LaunchError.failed(e.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    let msg = e.trimmingCharacters(in: .whitespacesAndNewlines)
+                    cont.resume(throwing: LaunchError.failed(msg.isEmpty
+                        ? "Avvio non riuscito: osascript è terminato con codice \(proc.terminationStatus)." : msg))
                 }
             }
             do { try p.run() } catch { cont.resume(throwing: error) }
