@@ -225,6 +225,13 @@ final class AppState {
     func run(_ command: String, log: Bool = true) async -> (ok: Bool, output: String) {
         let cmd = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cmd.isEmpty, let c = client else { return (false, "") }
+        // bettercap's BLE module hangs on macOS and leaves the session's stdout
+        // captured by the API, so never send it there.
+        if Self.isUnsupportedBLE(cmd) {
+            let msg = "I comandi ble.* di bettercap non sono supportati su macOS e bloccherebbero la sessione. Usa la sezione Bluetooth LE, che scansiona con il Bluetooth del Mac."
+            if log { console.append(ConsoleEntry(command: cmd, output: msg, isError: true)) } else { lastError = msg }
+            return (false, msg)
+        }
         if log {
             if commandHistory.last != cmd { commandHistory.append(cmd) }
         }
@@ -239,6 +246,13 @@ final class AppState {
             else { lastError = "\(cmd): \(msg)" }
             await refresh()
             return (false, msg)
+        }
+    }
+
+    static func isUnsupportedBLE(_ cmd: String) -> Bool {
+        cmd.split(separator: ";").contains { part in
+            let c = part.trimmingCharacters(in: .whitespaces).lowercased()
+            return c.hasPrefix("ble.recon") || c.hasPrefix("ble.enum") || c.hasPrefix("ble.write")
         }
     }
 

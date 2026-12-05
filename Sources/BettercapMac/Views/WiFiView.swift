@@ -202,40 +202,81 @@ struct WiFiRadar: View {
 }
 
 struct BLEView: View {
-    @Environment(AppState.self) private var state
-    @State private var sortOrder = [KeyPathComparator(\BLEDevice.rssiValue, order: .reverse)]
-    @State private var selection: BLEDevice.ID?
+    @State private var scanner = BLEScanner.shared
+    @State private var sortOrder = [KeyPathComparator(\NativeBLEDevice.rssi, order: .reverse)]
+    @State private var selection: NativeBLEDevice.ID?
+    @State private var search = ""
 
     var body: some View {
-        let devices = (state.session?.ble?.devices ?? []).sorted(using: sortOrder)
-        Table(devices, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Nome", value: \.deviceName)
-            TableColumn("MAC", value: \.macAddress) { d in Text(d.macAddress).font(.body.monospaced()) }
-            TableColumn("Vendor", value: \.vendorName)
-            TableColumn("Segnale", value: \.rssiValue) { d in RSSIBars(rssi: d.rssiValue) }.width(80)
-            TableColumn("Connettibile") { d in
-                Image(systemName: d.connectable == true ? "checkmark.circle.fill" : "minus.circle")
-                    .foregroundStyle(d.connectable == true ? .green : .secondary)
+        let devices = filtered.sorted(using: sortOrder)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle").foregroundStyle(.secondary)
+                Text("Il modulo ble.recon di bettercap non è supportato su macOS: questa scansione usa direttamente il Bluetooth del Mac (CoreBluetooth). macOS non espone l'indirizzo MAC, ogni dispositivo ha un identificativo locale.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
             }
-            .width(90)
-            TableColumn("Flag") { d in Text(d.flags ?? "").font(.caption) }
-            TableColumn("Visto", value: \.lastSeenDate) { d in Text(Fmt.ago(d.lastSeenDate)).foregroundStyle(.secondary) }
-                .width(70)
-        }
-        .contextMenu(forSelectionType: BLEDevice.ID.self) { ids in
-            if let id = ids.first, let d = devices.first(where: { $0.id == id }) {
-                Button("Copia MAC") { copyToPasteboard(d.macAddress) }
-                Button("Enumera servizi (ble.enum)") { Task { await state.run("ble.enum \(d.macAddress)") } }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            if !scanner.stateText.isEmpty {
+                Label(scanner.stateText, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            }
+            Divider()
+            Table(devices, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Nome", value: \.displayName)
+                TableColumn("Produttore", value: \.vendor)
+                TableColumn("Segnale", value: \.rssi) { d in RSSIBars(rssi: d.rssi) }.width(80)
+                TableColumn("Connettibile") { d in
+                    Image(systemName: d.connectable ? "checkmark.circle.fill" : "minus.circle")
+                        .foregroundStyle(d.connectable ? .green : .secondary)
+                }
+                .width(90)
+                TableColumn("Servizi", value: \.servicesText) { d in
+                    Text(d.servicesText).font(.caption.monospaced()).lineLimit(1)
+                }
+                TableColumn("Identificativo", value: \.identifier) { d in
+                    Text(d.identifier).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                }
+                TableColumn("Visto", value: \.lastSeen) { d in Text(Fmt.ago(d.lastSeen)).foregroundStyle(.secondary) }
+                    .width(70)
+            }
+            .contextMenu(forSelectionType: NativeBLEDevice.ID.self) { ids in
+                if let id = ids.first, let d = devices.first(where: { $0.id == id }) {
+                    Button("Copia identificativo") { copyToPasteboard(d.identifier) }
+                    if !d.manufacturerHex.isEmpty {
+                        Button("Copia dati produttore") { copyToPasteboard(d.manufacturerHex) }
+                    }
+                }
+            }
+            .overlay {
+                if devices.isEmpty && scanner.stateText.isEmpty {
+                    EmptyHint(icon: "dot.radiowaves.left.and.right",
+                              title: scanner.isScanning ? "Ricerca in corso…" : "Scansione ferma",
+                              message: scanner.isScanning ? "I dispositivi Bluetooth LE vicini compariranno qui." : "Avvia la scansione per cercare dispositivi Bluetooth Low Energy.")
+                }
             }
         }
-        .overlay {
-            if devices.isEmpty {
-                EmptyHint(icon: "dot.radiowaves.left.and.right", title: "Nessun dispositivo BLE",
-                          message: "Attiva ble.recon per cercare dispositivi Bluetooth Low Energy.")
+        .searchable(text: $search, prompt: "Cerca nome, produttore, servizio")
+        .toolbar {
+            ToolbarItemGroup {
+                Toggle(isOn: Binding(get: { scanner.isScanning },
+                                     set: { $0 ? scanner.start() : scanner.stop() })) {
+                    Text("Scansione").font(.callout)
+                }
+                .toggleStyle(.switch).controlSize(.small)
+                Button { scanner.clear(); selection = nil } label: { Label("Svuota", systemImage: "trash") }
             }
         }
-        .toolbar { ToolbarItem { ModuleToggle(module: "ble.recon") } }
         .navigationTitle("Bluetooth LE")
         .navigationSubtitle("\(devices.count) dispositivi")
+    }
+
+    private var filtered: [NativeBLEDevice] {
+        let all = scanner.sortedDevices
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return all }
+        return all.filter { [$0.name, $0.vendor, $0.servicesText, $0.identifier].contains { $0.lowercased().contains(q) } }
     }
 }

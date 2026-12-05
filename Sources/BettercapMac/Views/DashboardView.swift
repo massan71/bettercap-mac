@@ -11,7 +11,7 @@ struct DashboardView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
                     StatCard(title: "Host LAN", value: "\(s?.lan?.hosts?.count ?? 0)", icon: "desktopcomputer")
                     StatCard(title: "Access point WiFi", value: "\(s?.wifi?.aps?.count ?? 0)", icon: "wifi")
-                    StatCard(title: "Dispositivi BLE", value: "\(s?.ble?.devices?.count ?? 0)", icon: "dot.radiowaves.left.and.right")
+                    StatCard(title: "Dispositivi BLE", value: "\(BLEScanner.shared.devices.count)", icon: "dot.radiowaves.left.and.right")
                     StatCard(title: "Moduli attivi", value: "\(s?.modules?.filter(\.isRunning).count ?? 0)", icon: "puzzlepiece.extension")
                 }
 
@@ -65,7 +65,7 @@ struct DashboardView: View {
 
                 Card(title: "Moduli rapidi", icon: "switch.2") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), alignment: .leading)], alignment: .leading, spacing: 10) {
-                        ForEach(["net.recon", "net.probe", "net.sniff", "wifi.recon", "ble.recon", "events.stream", "arp.spoof", "dns.spoof"], id: \.self) { m in
+                        ForEach(["net.recon", "net.probe", "net.sniff", "wifi.recon", "events.stream", "arp.spoof", "dns.spoof"], id: \.self) { m in
                             if s?.module(m) != nil { ModuleToggle(module: m) }
                         }
                     }

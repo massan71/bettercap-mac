@@ -69,7 +69,7 @@ build/Bettercap.app/Contents/MacOS/BettercapMac --connect http://user:pass@127.0
 | Dashboard | Interfaccia, gateway, sessione, pacchetti, grafico dei protocolli, traffico per host, interruttori rapidi, log del processo |
 | Host LAN | Tabella ordinabile e filtrabile, dettagli e metadati, alias |
 | WiFi | Access point, client e mappa radar (distanza in base al segnale). Serve `wifi.recon` con un'interfaccia in modalità monitor |
-| Bluetooth LE | Dispositivi da `ble.recon`, enumerazione dei servizi |
+| Bluetooth LE | Scansione nativa con CoreBluetooth: nome, produttore, segnale, servizi. Il modulo `ble.recon` di bettercap [non è supportato su macOS](https://www.bettercap.org/modules/ble/), quindi l'app non lo usa |
 | Moduli | Avvio e arresto, modifica dei parametri (applica e riavvia), comandi, stato |
 | Eventi | Flusso live (websocket o polling), filtri per categoria e testo, JSON completo |
 | Sniffer | Pacchetti di `net.sniff` per protocollo, impostazioni (traffico locale, verboso, filtro BPF, salvataggio pcap) |

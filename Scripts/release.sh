@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pubblica una release: ./Scripts/release.sh 1.0.1
 # Compila l'app universale, crea la release GitHub con lo zip e aggiorna
-# Casks/bettercap-mac.rb nel tap (../homebrew-tap o ~/homebrew-tap).
+# Casks/bettercap-mac.rb nel tap ($TAP_DIR, ../homebrew-tap o ~/homebrew-tap).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,7 +20,7 @@ git push
 gh release create "v$VERSION" "$ZIP" --title "Bettercap per macOS $VERSION" --generate-notes
 
 TAP=""
-for d in ../homebrew-tap ~/homebrew-tap; do [ -d "$d/Casks" ] && TAP="$d" && break; done
+for d in ${TAP_DIR:-} ../homebrew-tap ~/homebrew-tap; do [ -d "$d/Casks" ] && TAP="$d" && break; done
 if [ -z "$TAP" ]; then
   echo "Tap non trovato: aggiorna a mano version \"$VERSION\" e sha256 \"$SHA\" in Casks/bettercap-mac.rb"
   exit 0

@@ -94,7 +94,10 @@ enum Launcher {
         }
 
         let binDir = URL(fileURLWithPath: opts.binaryPath).deletingLastPathComponent().path
-        var cmd = "cd \(shellQuote(binDir)); /bin/rm -f \(shellQuote(logURL.path)); "
+        // Stop instances left over by a previous run of the app (the [.] keeps
+        // pkill from matching this very shell, whose arguments contain the pattern).
+        var cmd = "/usr/bin/pkill -f 'bettercapmac-session[.]cap' && sleep 1; "
+        cmd += "cd \(shellQuote(binDir)); /bin/rm -f \(shellQuote(logURL.path)); "
         cmd += "trap '' HUP; \(shellQuote(opts.binaryPath)) -no-colors -no-history -caplet \(shellQuote(capletURL.path))"
         let iface = opts.interface.trimmingCharacters(in: .whitespaces)
         if !iface.isEmpty { cmd += " -iface \(shellQuote(iface))" }

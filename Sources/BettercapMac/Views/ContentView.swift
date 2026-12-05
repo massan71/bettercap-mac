@@ -102,7 +102,7 @@ struct MainView: View {
         switch s {
         case .hosts: return state.session?.lan?.hosts?.count ?? 0
         case .wifi: return state.session?.wifi?.aps?.count ?? 0
-        case .ble: return state.session?.ble?.devices?.count ?? 0
+        case .ble: return BLEScanner.shared.devices.count
         case .modules: return state.session?.modules?.filter(\.isRunning).count ?? 0
         default: return 0
         }
