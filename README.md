@@ -52,6 +52,10 @@ L'API REST ascolta solo su `127.0.0.1` con utente e password casuali generati a 
 
 **Helper privilegiato (consigliato)**: da Impostazioni › Helper puoi installare un piccolo servizio di sistema che avvia e ferma bettercap al posto tuo. La password amministratore viene chiesta una sola volta, all'installazione. L'helper risponde solo al tuo utente (socket Unix con permessi 600 e controllo dell'uid), usa una copia protetta di bettercap in `/Library/Application Support/BettercapMac` e può solo avviare, fermare e riportare lo stato. Puoi rimuoverlo dalla stessa schermata.
 
+Comandi di avvio con l'helper: siccome girano come root senza password, l'helper accetta solo una lista chiusa di comandi comuni (`MODULO on/off` dei moduli di ricognizione e spoofing, `set` di parametri che non leggono o scrivono file, `wifi.recon.channel`, `syn.scan`, `sleep`…). Rifiuta `!`, `include`, i caplet, `api.rest`, proxy e server, `ticker`, `events.on` e i parametri `*.output`, `*.file`, `*.script` e simili. Questi comandi si possono comunque eseguire dalla Console dopo l'avvio, oppure avviando bettercap con la password. All'installazione l'app verifica con SHA-256 che i file copiati come root siano quelli preparati, così un altro programma non può sostituirli mentre è aperta la richiesta della password.
+
+> ⚠️ Limite noto: mentre bettercap è avviato dall'helper, qualsiasi programma che gira con il tuo utente può chiedere all'helper le credenziali dell'API REST, e l'API di bettercap può eseguire comandi di shell come root. In pratica l'helper equivale a dare i permessi di amministratore senza password a ogni programma del tuo utente. Se questo non ti va bene, rimuovi l'helper e usa la richiesta della password.
+
 **Collegati a un'istanza**: per un bettercap già avviato, ad esempio:
 
 ```bash

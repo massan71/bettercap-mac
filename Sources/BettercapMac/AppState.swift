@@ -143,6 +143,13 @@ final class AppState {
             .split(whereSeparator: { $0 == "\n" || $0 == ";" })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !Self.isUnsupportedBLE($0) }
+        // The helper refuses commands outside its allowlist; say which one before trying.
+        if let bad = CommandPolicy.firstRejected(cmds) {
+            fail(bad.command.isEmpty
+                ? "Comandi di avvio non validi: \(bad.reason)."
+                : "L'helper privilegiato non accetta il comando di avvio \"\(bad.command)\" (\(bad.reason)).\n\nEseguilo dalla Console dopo l'avvio, oppure rimuovi l'helper per avviare bettercap con la password di amministratore.")
+            return
+        }
         do {
             let r = try await HelperClient.send(HelperRequest(
                 op: .start, interface: opts.interface, port: opts.port, commands: cmds))
