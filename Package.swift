@@ -28,5 +28,10 @@ let package = Package(
             dependencies: ["HelperShared"],
             path: "Sources/BettercapHelper"
         ),
+        .testTarget(
+            name: "HelperSharedTests",
+            dependencies: ["HelperShared"],
+            path: "Tests/HelperSharedTests"
+        ),
     ]
 )

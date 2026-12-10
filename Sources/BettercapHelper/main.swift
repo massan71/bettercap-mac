@@ -60,9 +60,13 @@ final class BettercapRunner {
         guard iface.isEmpty || iface.range(of: "^[A-Za-z0-9]{1,15}$", options: .regularExpression) != nil else {
             return HelperResponse(ok: false, error: "Nome interfaccia non valido")
         }
-        let commands = (req.commands ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard !commands.contains(where: { $0.contains("\n") || $0.contains("\r") }) else {
-            return HelperResponse(ok: false, error: "Comando non valido")
+        // Only allowlisted startup commands: everything forwarded here runs as root.
+        let commands = (req.commands ?? []).map(CommandPolicy.normalize).filter { !$0.isEmpty }
+        if let bad = CommandPolicy.firstRejected(commands) {
+            log("rejected startup command: \(bad.reason)")
+            return HelperResponse(ok: false, error: bad.command.isEmpty
+                ? "Comandi di avvio non validi: \(bad.reason)."
+                : "Comando di avvio non consentito tramite l'helper: \"\(bad.command)\" (\(bad.reason)). Eseguilo dalla Console dopo l'avvio, oppure avvia bettercap con la password di amministratore.")
         }
         guard FileManager.default.isExecutableFile(atPath: HelperConstants.bettercapPath) else {
             return HelperResponse(ok: false, error: "bettercap non trovato in \(HelperConstants.bettercapPath): reinstalla l'helper dall'app")
@@ -99,6 +103,8 @@ final class BettercapRunner {
         if !iface.isEmpty { args += ["-iface", iface] }
         p.arguments = args
         p.currentDirectoryURL = URL(fileURLWithPath: HelperConstants.supportDir)
+        // Fixed environment: no CAPSPATH or other variables that could add caplet folders.
+        p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/var/root", "LANG": "en_US.UTF-8"]
         // bettercap's prompt busy-loops on EOF, so keep stdin open and silent.
         let input = Pipe()
         p.standardInput = input

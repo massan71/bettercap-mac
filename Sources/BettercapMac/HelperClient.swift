@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import HelperShared
 
 enum HelperError: LocalizedError {
@@ -70,8 +71,8 @@ enum HelperClient {
             "StandardErrorPath": "/var/log/net.sangalli.BettercapMac.helper.log",
         ]
         let tmpPlist = Launcher.supportDir.appendingPathComponent("helper.plist")
-        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        try data.write(to: tmpPlist)
+        let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try plistData.write(to: tmpPlist)
 
         // Root processes started through osascript can't read ~/Downloads, ~/Desktop or
         // ~/Documents (macOS privacy protection, "Operation not permitted"), so the app
@@ -82,9 +83,18 @@ enum HelperClient {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         let stagedHelper = staging.appendingPathComponent("BettercapHelper")
         let stagedBettercap = staging.appendingPathComponent("bettercap")
+        // The staging folder is writable by this user, so another program running as this user
+        // could swap a file while the password prompt is open. The app hashes exactly the bytes
+        // it stages, and the root script checks the installed (root-owned) copies against those
+        // hashes before loading anything.
+        let helperHash: String, bettercapHash: String
         do {
-            try fm.copyItem(atPath: helper.path, toPath: stagedHelper.path)
-            try fm.copyItem(atPath: realBettercap, toPath: stagedBettercap.path)
+            let helperData = try Data(contentsOf: helper)
+            let bettercapData = try Data(contentsOf: URL(fileURLWithPath: realBettercap))
+            helperHash = sha256(helperData)
+            bettercapHash = sha256(bettercapData)
+            try helperData.write(to: stagedHelper)
+            try bettercapData.write(to: stagedBettercap)
         } catch {
             throw HelperError.failed("Impossibile copiare i file da installare: \(error.localizedDescription)\nSe macOS ha chiesto l'accesso alla cartella, consentilo e riprova.")
         }
@@ -100,6 +110,9 @@ enum HelperClient {
             "/usr/bin/install -o root -g wheel -m 755 \(q(stagedBettercap.path)) \(q(HelperConstants.bettercapPath))",
             "/usr/sbin/chown root:wheel \(q(support)); /bin/chmod 755 \(q(support))",
             "/usr/bin/install -o root -g wheel -m 644 \(q(tmpPlist.path)) \(q(HelperConstants.plistPath))",
+            verify(HelperConstants.helperPath, helperHash),
+            verify(HelperConstants.bettercapPath, bettercapHash),
+            verify(HelperConstants.plistPath, sha256(plistData)),
             "/bin/launchctl bootstrap system \(q(HelperConstants.plistPath))",
         ].joined(separator: "; ")
         try await Launcher.runAsAdmin(script, prompt: "Bettercap installa un helper per avviare bettercap senza chiedere ogni volta la password.")
@@ -111,6 +124,18 @@ enum HelperClient {
             try? await Task.sleep(for: .milliseconds(200))
         }
         throw HelperError.failed("Helper installato ma non raggiungibile. Controlla Impostazioni di Sistema › Generali › Elementi login ed estensioni: \"Bettercap\" deve essere consentito in background.")
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Shell step: if an installed file's hash differs from the expected one, remove everything
+    /// that was installed and stop before launchd loads it.
+    private static func verify(_ path: String, _ hash: String) -> String {
+        let q = Launcher.shellQuote
+        let cleanup = "/bin/rm -f \(q(HelperConstants.plistPath)) \(q(HelperConstants.helperPath)) \(q(HelperConstants.bettercapPath))"
+        return "[ \"$(/usr/bin/shasum -a 256 \(q(path)) | /usr/bin/cut -d ' ' -f 1)\" = \(q(hash)) ] || { \(cleanup); echo 'File modificato durante l installazione: \(path)' >&2; exit 1; }"
     }
 
     static func uninstall() async throws {
